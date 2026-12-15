@@ -1,0 +1,5 @@
+package-as: RollSignals
+
+ignore:
+  - README.md
+  - media

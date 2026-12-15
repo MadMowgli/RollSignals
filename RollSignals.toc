@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: RollSignals
+## Notes: Small traffic lights on the group loot roll frame: who chose Need, Greed or Pass while the roll is still running. /rsig for settings.
+## Author: MadMowgli
+## Version: 0.3.0
+## SavedVariables: RollSignalsDB
+
+Core.lua
+UI.lua
+Options.lua
