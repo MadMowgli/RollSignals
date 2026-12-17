@@ -47,8 +47,9 @@ it into `World of Warcraft/_forever_/Interface/AddOns`, so that the folder
 Every change merged into `main` that raises `## Version:` in
 `RollSignals.toc` is tagged, packaged and published by
 `.github/workflows/release.yml`, as a GitHub release and on CurseForge.
-The `media` folder (icon) stays in the repository and is not part of the
-download.
+Each release lists its changes in [CHANGELOG.md](CHANGELOG.md), which is
+also the changelog shown on CurseForge. The `media` folder (icon) stays in
+the repository and is not part of the download.
 
 ## License
 
