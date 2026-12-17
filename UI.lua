@@ -9,7 +9,6 @@ local UI = {}
 ns.UI = UI
 
 local CIRCLE = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
-local XTEX = READY_CHECK_NOT_READY_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-NotReady"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local QUESTION = 134400 -- question mark icon
 local PAD = 5
@@ -146,6 +145,59 @@ end
 -- Lights
 ---------------------------------------------------------------------------
 
+-- The X on a Pass light, drawn as two lines so it needs no game image (the ready-check
+-- X used before does not exist in WoW Forever, so passes looked like "still deciding").
+-- Falls back to a text "x" on clients without line regions.
+local Cross = {}
+Cross.__index = Cross
+
+local function NewCross(w)
+	local c = setmetatable({}, Cross)
+	if type(w.CreateLine) == "function" then
+		c.a = w:CreateLine(nil, "OVERLAY")
+		c.b = w:CreateLine(nil, "OVERLAY")
+	else
+		c.text = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		c.text:SetText("x")
+	end
+	return c
+end
+
+function Cross:Place(bezel, size)
+	if self.text then
+		self.text:ClearAllPoints()
+		self.text:SetPoint("CENTER", bezel, "CENTER", 0, 1)
+		return
+	end
+	local o = size * 0.24
+	local thick = max(1.5, size / 7)
+	self.a:SetThickness(thick)
+	self.b:SetThickness(thick)
+	self.a:SetStartPoint("CENTER", bezel, -o, o)
+	self.a:SetEndPoint("CENTER", bezel, o, -o)
+	self.b:SetStartPoint("CENTER", bezel, -o, -o)
+	self.b:SetEndPoint("CENTER", bezel, o, o)
+end
+
+function Cross:SetVertexColor(r, g, b)
+	if self.text then
+		self.text:SetTextColor(r, g, b)
+	else
+		self.a:SetColorTexture(r, g, b, 1)
+		self.b:SetColorTexture(r, g, b, 1)
+	end
+end
+
+function Cross:Show()
+	if self.text then self.text:Show() else self.a:Show(); self.b:Show() end
+	self.shown = true
+end
+
+function Cross:Hide()
+	if self.text then self.text:Hide() else self.a:Hide(); self.b:Hide() end
+	self.shown = false
+end
+
 local function NewPip(w)
 	local p = {}
 	p.bezel = w:CreateTexture(nil, "ARTWORK", nil, 1)
@@ -155,10 +207,7 @@ local function NewPip(w)
 	p.light:SetPoint("CENTER", p.bezel, "CENTER")
 	p.shine = w:CreateTexture(nil, "ARTWORK", nil, 3)
 	p.shine:SetTexture(CIRCLE)
-	p.cross = w:CreateTexture(nil, "OVERLAY")
-	p.cross:SetTexture(XTEX)
-	p.cross:SetPoint("CENTER", p.bezel, "CENTER")
-	p.cross:SetDesaturated(true)
+	p.cross = NewCross(w)
 	p.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	p.label:SetPoint("LEFT", p.bezel, "RIGHT", 2, 0)
 	return p
@@ -173,7 +222,7 @@ local function SizePip(p, size)
 	p.shine:SetSize(s, s)
 	p.shine:ClearAllPoints()
 	p.shine:SetPoint("CENTER", p.bezel, "CENTER", -size / 8, size / 8)
-	p.cross:SetSize(size - 1, size - 1)
+	p.cross:Place(p.bezel, size)
 end
 
 local function HidePip(p)

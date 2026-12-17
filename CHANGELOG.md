@@ -1,5 +1,9 @@
 # RollSignals changelog
 
+## 0.3.2 (2026-12-17)
+
+- Fixed: a Pass light had no X, so players who passed looked the same as players still deciding.
+
 ## 0.3.1 (2026-12-17)
 
 - Fixed: WoW Forever's loot chat messages ("… has selected Greed for …", "… won …") are now read correctly. Until now only the loot history was used, so the lights were still right, but the chat was ignored.
