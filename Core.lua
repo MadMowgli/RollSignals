@@ -129,15 +129,29 @@ local function Trim(s)
 	return s
 end
 
--- Player name without realm, colour codes or hyperlink wrapping.
+-- Player key: the first name, without realm, colour codes or hyperlink wrapping.
+-- WoW Forever shows a surname in chat and the loot history ("Pocket Pete") while the
+-- group roster and UnitName only have "Pocket", so players are matched by first name.
+-- The longest form seen is kept in ns.fullNames for the mouse-over list.
+ns.fullNames = {}
 function ns.CleanName(s)
 	if type(s) ~= "string" or IsSecret(s) then return nil end
 	local linked = s:match("|Hplayer:[^|]*|h%[?(.-)%]?|h")
 	if linked and linked ~= "" then s = linked end
 	s = Trim(StripCodes(s))
 	s = s:gsub("%-.*$", "")
+	s = Trim(s)
 	if s == "" then return nil end
-	return s
+	local key = s:match("^(%S+)") or s
+	if s ~= key then
+		local known = ns.fullNames[key]
+		if not known or #s > #known then ns.fullNames[key] = s end
+	end
+	return key
+end
+
+function ns:DisplayName(key)
+	return ns.fullNames[key] or key
 end
 
 -- Item identity used to match chat lines and loot history to a roll:
@@ -155,10 +169,11 @@ end
 -- Chat line parsing, built from the client's localized format strings
 ---------------------------------------------------------------------------
 
--- Turns a format string like "%1$s won: %3$s (Need - %2$d)" into a Lua pattern
--- and the argument number of each capture, so localized word order is handled.
+-- Turns a format string like "%1$s won: %3$s (Need - %2$d)" into a Lua pattern,
+-- the argument number of each capture and its kind ("s" text or "d" number),
+-- so localized word order is handled.
 function ns.BuildPattern(fmt)
-	local out, order, auto = {}, {}, 0
+	local out, order, kinds, auto = {}, {}, {}, 0
 	local i, len = 1, #fmt
 	while i <= len do
 		local c = fmt:sub(i, i)
@@ -175,6 +190,7 @@ function ns.BuildPattern(fmt)
 					idx = auto
 				end
 				order[#order + 1] = idx
+				kinds[#kinds + 1] = kind
 				out[#out + 1] = (kind == "d") and "(%d+)" or "(.+)"
 				i = nexti
 			elseif fmt:sub(i + 1, i + 1) == "%" then
@@ -192,12 +208,15 @@ function ns.BuildPattern(fmt)
 			i = i + 1
 		end
 	end
-	return "^" .. tconcat(out) .. "$", order
+	return "^" .. tconcat(out) .. "$", order, kinds
 end
 
 -- Order matters: more specific lines first ("Everyone passed on" before "%s passed on").
 -- kind: a choice ("need", "greed", "de", "tmog", "pass") or "end" (roll result).
--- who/item: argument numbers in the format string. self: the line is about you.
+-- who/item: which text part (%s) of the message, counted in argument order; number
+-- parts (%d) are skipped. WoW Forever puts "|HlootHistory:%d|h[Loot]|h: " in front of
+-- most of these, which adds a number part but leaves the text parts in place.
+-- self: the line is about you.
 local PARSER_DEFS = {
 	{ "LOOT_ROLL_ALL_PASSED", "end", item = 1, allPassed = true, en = "Everyone passed on: %s" },
 	{ "LOOT_ROLL_YOU_WON_NO_SPAM_NEED", "end", item = 1, self = true },
@@ -205,10 +224,10 @@ local PARSER_DEFS = {
 	{ "LOOT_ROLL_YOU_WON_NO_SPAM_DE", "end", item = 1, self = true },
 	{ "LOOT_ROLL_YOU_WON_NO_SPAM_TRANSMOG", "end", item = 1, self = true },
 	{ "LOOT_ROLL_YOU_WON", "end", item = 1, self = true, en = "You won: %s" },
-	{ "LOOT_ROLL_WON_NO_SPAM_NEED", "end", who = 1, item = 3 },
-	{ "LOOT_ROLL_WON_NO_SPAM_GREED", "end", who = 1, item = 3 },
-	{ "LOOT_ROLL_WON_NO_SPAM_DE", "end", who = 1, item = 3 },
-	{ "LOOT_ROLL_WON_NO_SPAM_TRANSMOG", "end", who = 1, item = 3 },
+	{ "LOOT_ROLL_WON_NO_SPAM_NEED", "end", who = 1, item = 2 },
+	{ "LOOT_ROLL_WON_NO_SPAM_GREED", "end", who = 1, item = 2 },
+	{ "LOOT_ROLL_WON_NO_SPAM_DE", "end", who = 1, item = 2 },
+	{ "LOOT_ROLL_WON_NO_SPAM_TRANSMOG", "end", who = 1, item = 2 },
 	{ "LOOT_ROLL_WON", "end", who = 1, item = 2, en = "%s won: %s" },
 	{ "LOOT_ROLL_PASSED_SELF_AUTO", "pass", item = 1, self = true,
 		en = "You automatically passed on: %s because you cannot loot that item." },
@@ -226,11 +245,11 @@ local PARSER_DEFS = {
 	{ "LOOT_ROLL_DISENCHANT", "de", who = 1, item = 2, en = "%s has selected Disenchant for: %s" },
 	{ "LOOT_ROLL_TRANSMOG", "tmog", who = 1, item = 2 },
 	-- "Need Roll - 87 for [item] by Bob" arrives at the end; it confirms choices we missed.
-	{ "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", "need", who = 3, item = 2, src = "rolled" },
-	{ "LOOT_ROLL_ROLLED_NEED", "need", who = 3, item = 2, src = "rolled", en = "Need Roll - %d for %s by %s" },
-	{ "LOOT_ROLL_ROLLED_GREED", "greed", who = 3, item = 2, src = "rolled", en = "Greed Roll - %d for %s by %s" },
-	{ "LOOT_ROLL_ROLLED_DE", "de", who = 3, item = 2, src = "rolled" },
-	{ "LOOT_ROLL_ROLLED_TRANSMOG", "tmog", who = 3, item = 2, src = "rolled" },
+	{ "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", "need", who = 2, item = 1, src = "rolled" },
+	{ "LOOT_ROLL_ROLLED_NEED", "need", who = 2, item = 1, src = "rolled", en = "Need Roll - %d for %s by %s" },
+	{ "LOOT_ROLL_ROLLED_GREED", "greed", who = 2, item = 1, src = "rolled", en = "Greed Roll - %d for %s by %s" },
+	{ "LOOT_ROLL_ROLLED_DE", "de", who = 2, item = 1, src = "rolled" },
+	{ "LOOT_ROLL_ROLLED_TRANSMOG", "tmog", who = 2, item = 1, src = "rolled" },
 	{ "LOOT_ROLL_PASSED", "pass", who = 1, item = 2, en = "%s passed on: %s" },
 }
 
@@ -240,15 +259,27 @@ function ns:BuildParsers()
 		local fmt = _G[def[1]]
 		if type(fmt) ~= "string" or IsSecret(fmt) then fmt = def.en end
 		if fmt then
-			local pattern, order = ns.BuildPattern(fmt)
+			local pattern, order, kinds = ns.BuildPattern(fmt)
 			list[#list + 1] = {
-				name = def[1], pattern = pattern, order = order, kind = def[2],
+				name = def[1], pattern = pattern, order = order, kinds = kinds, kind = def[2],
 				who = def.who, item = def.item, self = def.self,
 				allPassed = def.allPassed, src = def.src or "chat",
 			}
 		end
 	end
 	ns.parsers = list
+end
+
+-- The text parts (%s) of a match, in argument order.
+local function TextParts(p, caps)
+	local parts = {}
+	for i, argIndex in ipairs(p.order) do
+		if p.kinds[i] == "s" then parts[#parts + 1] = { argIndex, caps[i] } end
+	end
+	tsort(parts, function(a, b) return a[1] < b[1] end)
+	local out = {}
+	for i, v in ipairs(parts) do out[i] = v[2] end
+	return out
 end
 
 function ns:OnChat(msg, event)
@@ -262,16 +293,29 @@ function ns:OnChat(msg, event)
 	end
 	if not ns.parsers then ns:BuildParsers() end
 	for _, p in ipairs(ns.parsers) do
-		local c1, c2, c3, c4 = msg:match(p.pattern)
-		if c1 ~= nil then
-			local caps, args = { c1, c2, c3, c4 }, {}
-			for i, argIndex in ipairs(p.order) do args[argIndex] = caps[i] end
-			local key = ns.ItemKey(args[p.item])
+		local caps = { msg:match(p.pattern) }
+		if caps[1] ~= nil then
+			local texts = TextParts(p, caps)
+			local key = ns.ItemKey(texts[p.item])
 			local who
-			if p.self then who = ns.me elseif p.who then who = ns.CleanName(args[p.who]) end
-			if logging then Debug("chat", event, msg, "=> " .. p.name, "who=" .. Fmt(who), "item=" .. Fmt(key)) end
-			if not key or not active then return end
-			local r
+			if p.self then who = ns.me elseif p.who then who = ns.CleanName(texts[p.who]) end
+			-- Forever: "|HlootHistory:<id>|h" names the roll exactly (= START_LOOT_ROLL's 3rd value).
+			local r = ns:RollByHandle(tonumber(msg:match("|HlootHistory:(%d+)|h") or ""))
+			if logging then
+				Debug("chat", event, msg, "=> " .. p.name, "who=" .. Fmt(who), "item=" .. Fmt(key),
+					r and ("roll=" .. r.id) or "")
+			end
+			if not active then return end
+			if r then
+				if r.done and p.kind ~= "end" then return end
+				if p.kind == "end" then
+					ns:Finish(r, who, p.allPassed, "chat")
+				elseif who then
+					ns:Record(r, who, p.kind, p.src)
+				end
+				return
+			end
+			if not key then return end
 			if p.kind == "end" then
 				r = ns:FinishByKey(key, who, p.allPassed)
 			elseif who then
@@ -331,13 +375,14 @@ function ns:FillItem(r)
 	r.key = ns.ItemKey(link) or ns.ItemKey(name) or r.key
 end
 
-function ns:StartRoll(rollID, rollTime, handle)
+function ns:StartRoll(rollID, rollTime, handle, via)
 	if type(rollID) ~= "number" or IsSecret(rollID) then return end
 	local r = ns.rolls[rollID]
 	if not r then
 		r = ns:NewRoll(rollID)
 		ns.rolls[rollID] = r
 	end
+	if handle ~= nil and not IsSecret(handle) then r.handle = handle end
 	local ms = (type(rollTime) == "number" and not IsSecret(rollTime) and rollTime > 0 and rollTime)
 		or TimeLeftMS(rollID) or 60000
 	r.duration = ms / 1000
@@ -346,7 +391,7 @@ function ns:StartRoll(rollID, rollTime, handle)
 	ns:FillItem(r)
 	if ns.Logging() then
 		local _, _, bop = RollItemInfo(rollID)
-		Debug("START_LOOT_ROLL", rollID, "time=" .. Fmt(rollTime), "handle=" .. Fmt(handle),
+		Debug(via or "START_LOOT_ROLL", rollID, "time=" .. Fmt(rollTime), "handle=" .. Fmt(handle),
 			"link=" .. Fmt(r.link), "name=" .. Fmt(r.name), "key=" .. Fmt(r.key), "bop=" .. Fmt(bop))
 	end
 	ns:RetryUnbound()
@@ -354,7 +399,8 @@ function ns:StartRoll(rollID, rollTime, handle)
 	return r
 end
 
--- A roll we did not see start (for example after /reload while a roll frame is open).
+-- A roll whose window opened before our START_LOOT_ROLL handler ran (normal in Forever),
+-- or one that started before a /reload.
 function ns:EnsureRoll(rollID)
 	if type(rollID) ~= "number" or IsSecret(rollID) then return nil end
 	if ns.rolls[rollID] then return ns.rolls[rollID] end
@@ -362,9 +408,16 @@ function ns:EnsureRoll(rollID)
 	if not tex and not name then return nil end
 	local ms = TimeLeftMS(rollID)
 	if not ms then return nil end
-	Debug("roll", rollID, "found on an open roll frame (start not seen)")
-	local r = ns:StartRoll(rollID, ms)
+	local r = ns:StartRoll(rollID, ms, nil, "roll window opened:")
 	return r
+end
+
+-- The roll whose START_LOOT_ROLL handle (Forever: loot history list ID) is h.
+function ns:RollByHandle(h)
+	if type(h) ~= "number" or IsSecret(h) then return nil end
+	for _, r in pairs(ns.rolls) do
+		if r.handle == h then return r end
+	end
 end
 
 function ns:ActiveByKey(key)
@@ -486,9 +539,10 @@ end
 
 local function HistoryName(info)
 	if type(info) ~= "table" then return nil end
+	local key = ns.CleanName(info.playerName) -- also remembers the full name
 	local isSelf = info.isSelf
-	if isSelf and not IsSecret(isSelf) then return ns.me end
-	return ns.CleanName(info.playerName)
+	if isSelf and not IsSecret(isSelf) then return ns.me or key end
+	return key
 end
 
 function ns:ReadDrop(enc, list)
@@ -520,12 +574,8 @@ function ns:ApplyDrop(enc, list, info)
 	local rollID = ns.histBound[bindKey]
 	local r = rollID and ns.rolls[rollID]
 	if rollID == nil then
-		-- Some builds may carry the roll ID; only trust it when the item matches.
-		local lk = info.lootListKey
-		if type(lk) == "number" and not IsSecret(lk) then
-			local c = ns.rolls[lk]
-			if c and not c.hist and not c.done and c.key == key then r = c end
-		end
+		-- Forever: the drop's list ID / lootListKey is the roll's START_LOOT_ROLL handle.
+		r = ns:RollByHandle(list) or ns:RollByHandle(info.lootListKey)
 		if not r and not finished then
 			for _, c in ipairs(ns:ActiveByKey(key)) do
 				if not c.hist then
@@ -625,14 +675,16 @@ end
 ---------------------------------------------------------------------------
 
 function ns:UpdateRoster()
-	local me = UnitName("player")
-	if me and not IsSecret(me) then ns.me = me end
+	local me = ns.CleanName(UnitName("player"))
+	if me then ns.me = me end
 	for k in pairs(ns.roster) do ns.roster[k] = nil end
 	for i = #ns.rosterList, 1, -1 do ns.rosterList[i] = nil end
 	local function add(unit)
 		if not UnitExists(unit) then return end
-		local name = UnitName(unit)
-		if not name or IsSecret(name) or name == UNKNOWNOBJECT or name == "" then return end
+		local raw = UnitName(unit)
+		if not raw or IsSecret(raw) or raw == UNKNOWNOBJECT or raw == "" then return end
+		local name = ns.CleanName(raw)
+		if not name then return end
 		local _, cls = UnitClass(unit)
 		if IsSecret(cls) then cls = nil end
 		if ns.roster[name] == nil then ns.rosterList[#ns.rosterList + 1] = name end
@@ -768,6 +820,15 @@ end
 
 local function yn(v) return v ~= nil and "yes" or "NO" end
 
+-- RollLights is this addon's earlier name; with both folders installed, every roll
+-- gets two strips.
+function ns.OldAddonLoaded()
+	local f = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+	if type(f) ~= "function" then return false end
+	local ok, loaded = pcall(f, "RollLights")
+	return ok and loaded and true or false
+end
+
 function ns:LogEnvironment(why)
 	if not ns.Logging() then return end
 	local version, build, _, toc
@@ -780,7 +841,9 @@ function ns:LogEnvironment(why)
 		"GetLootRollTimeLeft=" .. yn(GetLootRollTimeLeft), "RollOnLoot=" .. yn(RollOnLoot),
 		"ConfirmLootRoll=" .. yn(ConfirmLootRoll), "C_LootHistory.GetSortedInfoForDrop=" .. yn(LH.GetSortedInfoForDrop),
 		"C_LootHistory.GetSortedDropsForEncounter=" .. yn(LH.GetSortedDropsForEncounter),
-		"issecretvalue=" .. yn(issecretvalue), "Settings=" .. yn(Settings))
+		"issecretvalue=" .. yn(issecretvalue), "Settings=" .. yn(Settings),
+		"CreateFontFamily=" .. yn(CreateFontFamily),
+		"old RollLights addon loaded=" .. (ns.OldAddonLoaded() and "YES" or "no"))
 	local c = GroupLootContainer
 	Debug("env frames:", "NUM_GROUP_LOOT_FRAMES=" .. Fmt(NUM_GROUP_LOOT_FRAMES),
 		"GroupLootFrame1=" .. yn(_G.GroupLootFrame1), "GroupLootFrame5=" .. yn(_G.GroupLootFrame5),
@@ -888,6 +951,10 @@ local function OnEvent(_, event, ...)
 		end
 		if ns.UI then ns.UI:Init() end
 		if ns.Options then ns.Options:Init() end
+		if ns.OldAddonLoaded() then
+			print("|cff66ccffRollSignals|r |cffff8040The old RollLights addon is also running and draws a second "
+				.. "set of lights. Delete the RollLights folder from Interface\\AddOns and restart the game.|r")
+		end
 		if RollSignalsDB.logEnabled then ns:LogEnvironment("login") end
 	elseif event == "START_LOOT_ROLL" then
 		ns:StartRoll(...)

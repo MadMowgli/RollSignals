@@ -55,8 +55,10 @@ end
 -- Names
 ---------------------------------------------------------------------------
 
-local function ColorName(r, name)
+-- full: show the full name ("Pocket Pete") rather than the first name used as key.
+local function ColorName(r, name, full)
 	local cls = ns:ClassOf(r, name)
+	if full then name = ns:DisplayName(name) end
 	local c
 	if cls then
 		if C_ClassColor and C_ClassColor.GetClassColor then c = C_ClassColor.GetClassColor(cls) end
@@ -68,11 +70,74 @@ local function ColorName(r, name)
 	return "|cffffffff" .. name .. "|r"
 end
 
+-- Text sizes. The game's fonts are font families: one font file per alphabet (Latin,
+-- Cyrillic, Korean, Chinese). FontString:SetFont() replaces the family with a single file,
+-- which has no Cyrillic letters, so Russian names turned into empty boxes. Instead each
+-- size gets its own font family built from the game's files for every alphabet.
+local ALPHABETS = { "roman", "korean", "simplifiedchinese", "traditionalchinese", "russian" }
+-- The game's standard files, used only if the client cannot tell us its own.
+local DEFAULT_FILES = {
+	korean = "Fonts\\2002.TTF",
+	simplifiedchinese = "Fonts\\ARKai_T.ttf",
+	traditionalchinese = "Fonts\\blei00d.TTF",
+	russian = "Fonts\\FRIZQT___CYR.TTF",
+}
+local sizedFonts = {}
+
+local function SizedFont(size)
+	local base = GameFontHighlightSmall
+	if not base then return nil end
+	if sizedFonts[size] then return sizedFonts[size] end
+	local _, baseSize = base:GetFont()
+	if baseSize and floor(baseSize + 0.5) == size then
+		sizedFonts[size] = base
+		return base
+	end
+	local font, source
+	if type(CreateFontFamily) == "function" then
+		local members = {}
+		local baseFile, _, baseFlags = base:GetFont()
+		for _, alphabet in ipairs(ALPHABETS) do
+			local file, flags
+			if base.GetFontObjectForAlphabet then
+				local ok, f = pcall(base.GetFontObjectForAlphabet, base, alphabet)
+				if ok and f and f.GetFont then file, _, flags = f:GetFont() end
+			end
+			if file then
+				source = source or "game files"
+			else
+				file = (alphabet == "roman") and baseFile or DEFAULT_FILES[alphabet]
+				flags = baseFlags
+				source = "standard files"
+			end
+			if file then
+				members[#members + 1] = { alphabet = alphabet, file = file, height = size, flags = flags or "" }
+			end
+		end
+		if #members > 0 then
+			local ok, fam = pcall(CreateFontFamily, "RollSignalsFont" .. size, members)
+			if ok and fam then font = fam end
+		end
+	end
+	ns.Log("font size", size, font and ("built from " .. tostring(source)) or "not available, using the game font")
+	if not font then
+		-- No font family support: keep the game's font at its own size rather than
+		-- risk losing letters.
+		font = base
+	else
+		font:SetTextColor(base:GetTextColor())
+		if base.GetShadowColor then font:SetShadowColor(base:GetShadowColor()) end
+		if base.GetShadowOffset then font:SetShadowOffset(base:GetShadowOffset()) end
+	end
+	sizedFonts[size] = font
+	return font
+end
+
 local function SetFontSize(fs, size)
 	if fs._size == size then return end
-	local path, _, flags = fs:GetFont()
-	if path then
-		fs:SetFont(path, size, flags)
+	local font = SizedFont(size)
+	if font then
+		fs:SetFontObject(font)
 		fs._size = size
 	end
 end
@@ -159,7 +224,7 @@ local function Widget_OnEnter(w)
 	for _, e in ipairs(entries) do
 		groups[e.choice] = groups[e.choice] or {}
 		local g = groups[e.choice]
-		g[#g + 1] = ColorName(r, e.name)
+		g[#g + 1] = ColorName(r, e.name, true)
 	end
 	for _, choice in ipairs(ns.ORDER) do
 		local g = groups[choice]
@@ -170,7 +235,7 @@ local function Widget_OnEnter(w)
 		end
 	end
 	if r.winner then
-		GameTooltip:AddLine("Won by " .. ColorName(r, r.winner), 1, 0.82, 0)
+		GameTooltip:AddLine("Won by " .. ColorName(r, r.winner, true), 1, 0.82, 0)
 	elseif r.allPassed then
 		GameTooltip:AddLine("Everyone passed", GREY[1], GREY[2], GREY[3])
 	end
