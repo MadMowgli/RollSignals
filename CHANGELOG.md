@@ -1,5 +1,9 @@
 # RollSignals changelog
 
+## 0.3.3 (2026-12-17)
+
+- New: RollSignals is now on CurseForge. The addon itself is unchanged from 0.3.2.
+
 ## 0.3.2 (2026-12-17)
 
 - Fixed: a Pass light had no X, so players who passed looked the same as players still deciding.
