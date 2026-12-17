@@ -1,56 +1,77 @@
-<img src="media/icon.png" alt="RollSignals" width="128" align="right">
+<img src="media/icon.png" alt="RollSignals icon" width="96" align="right">
 
 # RollSignals
 
-A small World of Warcraft: Forever add-on that puts traffic lights next to the
-Need / Greed / Pass window, so you can see what the rest of the group chose
-before you choose yourself.
+Shows which players chose Need, Greed or Pass on a group loot roll while the
+roll is still running. For World of Warcraft: Forever.
 
-## What it does
+## How it works
 
-- One light per player: **red** = Need, **green** = Greed, **X** = Pass,
-  **dark** = still deciding. Your own light has a gold ring.
-- `4/5` next to the lights: how many players have chosen so far.
-- Hover the lights to see who chose what.
-- After you choose, the game closes its roll window. The lights move to a
-  small tray with the item icon and a timer line, and stay until the roll is
-  decided. Then they show the winner and fade out.
-- In raids the strip shows counts instead of one light per player.
-- Settings under Esc → Options → AddOns → RollSignals: position, size,
-  spacing, colours (including a colour-blind friendly set), what is shown and
-  for how long.
-- Debug tab: records what the add-on sees during rolls, for bug reports.
+When a Need / Greed / Pass window opens, a strip of lights appears next to it,
+with one light per player in the roll:
 
-The 1–100 roll numbers only exist once everyone has chosen, so before that the
-lights show each player's choice.
+| Light | Meaning |
+| --- | --- |
+| red | Need |
+| green | Greed |
+| X | Pass |
+| dark | not chosen yet |
+| gold ring | you |
+
+The number after the lights counts the players who have chosen, out of all
+players in the roll. Hover the strip to see the names for each choice.
+
+![Strip next to the roll window: one Need, one Greed, one Pass, two players still deciding, 3 of 5 chosen](media/preview.png)
+
+*`/rsig test` shows this preview. The frame on the left stands in for the roll window.*
+
+When you choose, the game closes its roll window. The strip then moves to a
+tray with the item icon and a bar for the remaining roll time. It stays until
+the roll is decided, then shows the winner for a few seconds. Shift-drag a
+strip in the tray to move the tray.
+
+![Strip in the tray after you chose: all 5 players have chosen](media/tray.png)
+
+Above 10 players (adjustable), the strip shows one count per choice instead of
+one light per player.
+
+The choices come from the game's loot history and its loot chat messages.
+
+## Settings
+
+Esc → Options → AddOns → RollSignals, or `/rsig`.
+
+**General**: what is shown, position on the roll window, offsets, how long the
+result stays, and the group size for one light per player.
+
+![General settings tab](media/settings-general.png)
+
+**Appearance**: size, spacing, text size, background, border and colours,
+including a colour-blind preset (orange Need, blue Greed).
+
+![Appearance settings tab](media/settings-appearance.png)
+
+**Debug**: records what the addon sees during rolls. To report a bug, tick
+*Record debug log*, play until it happens, then *Show log*, *Select all*,
+Ctrl+C, and paste the log into a GitHub issue.
+
+![Debug settings tab](media/settings-debug.png)
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `/rsig` or `/rollsignals` | open the settings |
-| `/rsig test` | preview a 5-player roll (`/rsig test raid` for 20 players) |
+| `/rsig` | open the settings |
+| `/rsig test` | preview with 5 players (`/rsig test raid`: 20 players) |
 | `/rsig log` | show the debug log |
-| `/rsig debug` | start or stop recording the debug log |
-| `/rsig pos left/top/right/bottom` | where the lights sit on the roll window |
+| `/rsig debug` | start or stop the debug log |
+| `/rsig pos left/top/right/bottom` | position on the roll window |
 | `/rsig scale 0.5-2.5` | size |
 | `/rsig reset` | reset all settings except the debug log |
 
 ## Install
 
-Get it from CurseForge, or download a release from this repository and unzip
-it into `World of Warcraft/_forever_/Interface/AddOns`, so that the folder
-`AddOns/RollSignals` contains `RollSignals.toc`.
+Install with the CurseForge app, or unzip a release into
+`World of Warcraft/_forever_/Interface/AddOns`.
 
-## Releases
-
-Every change merged into `main` that raises `## Version:` in
-`RollSignals.toc` is tagged, packaged and published by
-`.github/workflows/release.yml`, as a GitHub release and on CurseForge.
-Each release lists its changes in [CHANGELOG.md](CHANGELOG.md), which is
-also the changelog shown on CurseForge. The `media` folder (icon) stays in
-the repository and is not part of the download.
-
-## License
-
-MIT, see [LICENSE](LICENSE).
+Changes: [CHANGELOG.md](CHANGELOG.md) · License: MIT
